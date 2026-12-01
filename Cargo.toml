@@ -1,0 +1,15 @@
+[package]
+name = "i2p-vanity-generator"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+ed25519-dalek = "3.0.0"
+getrandom = "0.4.3"
+num-bigint = "0.5.1"
+sha2 = "0.11.3"
+
+[profile.release]
+lto = true
+codegen-units = 1
