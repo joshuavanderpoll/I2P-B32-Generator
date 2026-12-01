@@ -27,6 +27,11 @@ On macOS, remove the quarantine flag after downloading:
 xattr -d com.apple.quarantine i2p-vanity-generator
 ```
 
+## Install with Cargo
+```bash
+cargo install i2p-vanity-generator
+```
+
 ## Building from source
 Requires [Rust](https://rustup.rs).
 
