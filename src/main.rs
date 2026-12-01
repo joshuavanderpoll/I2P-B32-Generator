@@ -3,11 +3,11 @@ use ed25519_dalek::SigningKey;
 use num_bigint::BigUint;
 use sha2::{Digest, Sha256};
 use std::fs;
-use std::io::{self, BufRead};
+use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -71,10 +71,12 @@ impl Prefix {
         let mut mask = vec![0u8; byte_len];
 
         for (i, c) in text.bytes().enumerate() {
-            let value = BASE32
-                .iter()
-                .position(|&a| a == c)
-                .ok_or_else(|| format!("prefix \"{raw}\" contains \"{}\", only a-z and 2-7 are possible", c as char))?;
+            let value = BASE32.iter().position(|&a| a == c).ok_or_else(|| {
+                format!(
+                    "prefix \"{raw}\" contains \"{}\", only a-z and 2-7 are possible",
+                    c as char
+                )
+            })?;
 
             for b in 0..5 {
                 let bit = i * 5 + b;
@@ -115,7 +117,8 @@ impl Keys {
         let signing_public = SigningKey::from_bytes(&signing_seed).verifying_key();
 
         let mut destination = [0u8; DEST_LEN];
-        destination[PADDING_START - elgamal_public.len()..PADDING_START].copy_from_slice(&elgamal_public);
+        destination[PADDING_START - elgamal_public.len()..PADDING_START]
+            .copy_from_slice(&elgamal_public);
         destination[PADDING_START..SIGNING_KEY_START].copy_from_slice(&random::<96>());
         destination[SIGNING_KEY_START..CERT_START].copy_from_slice(signing_public.as_bytes());
         destination[CERT_START..].copy_from_slice(&KEY_CERT);
@@ -129,7 +132,12 @@ impl Keys {
 
     // Same layout as i2pd and Java I2P private key files: destination, encryption key, signing key
     fn private_key_file(&self) -> Vec<u8> {
-        [&self.destination[..], &self.elgamal_private, &self.signing_seed].concat()
+        [
+            &self.destination[..],
+            &self.elgamal_private,
+            &self.signing_seed,
+        ]
+        .concat()
     }
 }
 
@@ -200,12 +208,37 @@ fn i2p_base64(data: &[u8]) -> String {
     out
 }
 
+fn create_private_dir(path: &Path) -> io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(path)
+}
+
+fn write_private_file(path: &Path, data: &[u8]) -> io::Result<()> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)?.write_all(data)
+}
+
 fn save_result(keys: &Keys, hostname: &str, output_dir: &Path) -> io::Result<PathBuf> {
     let dir = output_dir.join(hostname.trim_end_matches(".b32.i2p"));
-    fs::create_dir_all(&dir)?;
+    create_private_dir(&dir)?;
     fs::write(dir.join("hostname"), format!("{hostname}\n"))?;
-    fs::write(dir.join("destination.b64"), format!("{}\n", i2p_base64(&keys.destination)))?;
-    fs::write(dir.join("privkey.dat"), keys.private_key_file())?;
+    fs::write(
+        dir.join("destination.b64"),
+        format!("{}\n", i2p_base64(&keys.destination)),
+    )?;
+    write_private_file(&dir.join("privkey.dat"), &keys.private_key_file())?;
     Ok(dir)
 }
 
@@ -219,11 +252,15 @@ fn worker(prefixes: &[Prefix], output_dir: &Path, prime: &BigUint, stats: &Stats
 
         let mut counter: u64 = 0;
         loop {
-            keys.destination[PADDING_START..PADDING_START + 8].copy_from_slice(&counter.to_le_bytes());
-            let hash = base.clone().chain_update(&keys.destination[PADDING_START..]).finalize();
+            keys.destination[PADDING_START..PADDING_START + 8]
+                .copy_from_slice(&counter.to_le_bytes());
+            let hash = base
+                .clone()
+                .chain_update(&keys.destination[PADDING_START..])
+                .finalize();
             counter += 1;
 
-            if counter % STATS_BATCH == 0 {
+            if counter.is_multiple_of(STATS_BATCH) {
                 stats.generated.fetch_add(STATS_BATCH, Ordering::Relaxed);
             }
 
@@ -231,7 +268,9 @@ fn worker(prefixes: &[Prefix], output_dir: &Path, prime: &BigUint, stats: &Stats
                 continue;
             };
 
-            stats.generated.fetch_add(counter % STATS_BATCH, Ordering::Relaxed);
+            stats
+                .generated
+                .fetch_add(counter % STATS_BATCH, Ordering::Relaxed);
             stats.found.fetch_add(1, Ordering::Relaxed);
 
             let hostname = format!("{}.b32.i2p", base32(&hash));
@@ -264,8 +303,11 @@ fn main() {
             process::exit(1);
         });
 
-    if let Err(e) = fs::create_dir_all(&args.output_dir) {
-        eprintln!("[!] Error: could not create {}: {e}", args.output_dir.display());
+    if let Err(e) = create_private_dir(&args.output_dir) {
+        eprintln!(
+            "[!] Error: could not create {}: {e}",
+            args.output_dir.display()
+        );
         process::exit(1);
     }
 
@@ -274,7 +316,8 @@ fn main() {
         .unwrap_or_else(|| thread::available_parallelism().map_or(1, |n| n.get()))
         .max(1);
 
-    let prime = Arc::new(BigUint::parse_bytes(ELGAMAL_PRIME_HEX.as_bytes(), 16).expect("valid prime"));
+    let prime =
+        Arc::new(BigUint::parse_bytes(ELGAMAL_PRIME_HEX.as_bytes(), 16).expect("valid prime"));
     let prefixes = Arc::new(prefixes);
     let output_dir = Arc::new(args.output_dir);
     let stats = Arc::new(Stats {
@@ -285,9 +328,11 @@ fn main() {
 
     {
         let stats = Arc::clone(&stats);
-        thread::spawn(move || loop {
-            thread::sleep(Duration::from_secs(30));
-            stats.print();
+        thread::spawn(move || {
+            loop {
+                thread::sleep(Duration::from_secs(30));
+                stats.print();
+            }
         });
     }
 
@@ -315,5 +360,95 @@ fn main() {
 
     for handle in workers {
         let _ = handle.join();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn prime() -> BigUint {
+        BigUint::parse_bytes(ELGAMAL_PRIME_HEX.as_bytes(), 16).unwrap()
+    }
+
+    #[test]
+    fn base32_matches_rfc_4648() {
+        assert_eq!(base32(b"foobar"), "mzxw6ytboi");
+        assert_eq!(base32(&[0u8; 32]).len(), 52);
+    }
+
+    #[test]
+    fn i2p_base64_uses_i2p_alphabet() {
+        assert_eq!(i2p_base64(b"foobar"), "Zm9vYmFy");
+        assert_eq!(i2p_base64(&[0xfb, 0xff]), "-~8=");
+    }
+
+    #[test]
+    fn prefix_parsing() {
+        assert_eq!(Prefix::parse(" Test.b32.i2p ").unwrap().text, "test");
+        assert!(Prefix::parse("h4ck1ndex").is_err());
+        assert!(Prefix::parse("").is_err());
+        assert!(Prefix::parse(&"a".repeat(52)).is_err());
+    }
+
+    #[test]
+    fn prefix_matching_agrees_with_base32() {
+        let prefixes: Vec<Prefix> = ["a", "q7", "abc"]
+            .iter()
+            .map(|p| Prefix::parse(p).unwrap())
+            .collect();
+
+        for _ in 0..20_000 {
+            let hash = random::<32>();
+            let address = base32(&hash);
+            for prefix in &prefixes {
+                assert_eq!(prefix.matches(&hash), address.starts_with(&prefix.text));
+            }
+        }
+    }
+
+    #[test]
+    fn destination_layout() {
+        let prime = prime();
+        let keys = Keys::generate(&prime);
+
+        let elgamal_public =
+            BigUint::from(2u32).modpow(&BigUint::from_bytes_be(&keys.elgamal_private), &prime);
+        assert_eq!(
+            BigUint::from_bytes_be(&keys.destination[..PADDING_START]),
+            elgamal_public
+        );
+
+        let signing_public = SigningKey::from_bytes(&keys.signing_seed).verifying_key();
+        assert_eq!(
+            &keys.destination[SIGNING_KEY_START..CERT_START],
+            signing_public.as_bytes()
+        );
+        assert_eq!(keys.destination[CERT_START..], KEY_CERT);
+
+        let file = keys.private_key_file();
+        assert_eq!(file.len(), DEST_LEN + 256 + 32);
+        assert_eq!(file[..DEST_LEN], keys.destination);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn saved_keys_are_private() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let output_dir = std::env::temp_dir().join(format!("i2p-test-{}", base32(&random::<8>())));
+        let keys = Keys::generate(&prime());
+        let hostname = format!("{}.b32.i2p", base32(&Sha256::digest(keys.destination)));
+        let dir = save_result(&keys, &hostname, &output_dir).unwrap();
+
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&dir), 0o700);
+        assert_eq!(mode(&dir.join("privkey.dat")), 0o600);
+        assert_eq!(
+            fs::read(dir.join("privkey.dat")).unwrap(),
+            keys.private_key_file()
+        );
+
+        fs::remove_dir_all(output_dir).unwrap();
     }
 }

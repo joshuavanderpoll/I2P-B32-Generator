@@ -1,9 +1,15 @@
 # I2P Vanity Address Generator
 
+[![Release](https://img.shields.io/github/v/release/joshuavanderpoll/I2P-B32-Generator)](https://github.com/joshuavanderpoll/I2P-B32-Generator/releases)
+[![CI](https://github.com/joshuavanderpoll/I2P-B32-Generator/actions/workflows/ci.yml/badge.svg)](https://github.com/joshuavanderpoll/I2P-B32-Generator/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/joshuavanderpoll/I2P-B32-Generator)](LICENSE)
+
 ![Demo](assets/demo.gif)
 
 ## Description
 A small Rust tool that generates `.b32.i2p` addresses starting with a prefix you choose. It writes a private key file that works with both i2pd and Java I2P.
+
+Looking for Tor? See [Onion-V3-Generator](https://github.com/joshuavanderpoll/Onion-V3-Generator).
 
 How it works: a `.b32.i2p` address is the base32 SHA-256 hash of the destination. Each worker generates real keys (Ed25519 signing key, ElGamal encryption key) and then only changes the 96 random padding bytes in the destination. A hit costs one SHA-256 call instead of a new key pair, so it is very fast (around 68 million addresses per second on an 8 core M-series Mac). After every hit the worker generates new keys, so no two addresses share a key.
 
@@ -51,10 +57,14 @@ Only `a-z` and `2-7` can appear in an address. Every extra character makes it 32
 | 8 | ~4.5 hours |
 | 9 | ~6 days |
 
+Passing a few spellings of the same word helps a lot, for example `hackindex h4ckindex hackindx h4ckid3x`. Shorter variants are found much sooner.
+
 Each found address gets its own folder:
 - `hostname`: the `.b32.i2p` address
 - `destination.b64`: the public destination (for address books)
 - `privkey.dat`: the private key file, keep this secret
+
+On Linux and macOS the folder is only readable by you (0700) and `privkey.dat` is 0600.
 
 ## Using the key
 **i2pd**, in `tunnels.conf`:
@@ -67,6 +77,12 @@ keys = /path/to/privkey.dat
 ```
 
 **Java I2P**: in the Hidden Services Manager, create a server tunnel and set "Private key file" to the path of `privkey.dat`.
+
+## Contributing
+Issues and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+## Security
+Found a vulnerability? Please report it privately, see [SECURITY.md](SECURITY.md).
 
 ## License
 GPL-3.0, see [LICENSE](LICENSE).
