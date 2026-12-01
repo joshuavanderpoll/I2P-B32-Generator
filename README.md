@@ -8,12 +8,12 @@ A small Rust tool that generates `.b32.i2p` addresses starting with a prefix you
 How it works: a `.b32.i2p` address is the base32 SHA-256 hash of the destination. Each worker generates real keys (Ed25519 signing key, ElGamal encryption key) and then only changes the 96 random padding bytes in the destination. A hit costs one SHA-256 call instead of a new key pair, so it is very fast (around 68 million addresses per second on an 8 core M-series Mac). After every hit the worker generates new keys, so no two addresses share a key.
 
 ## Download
-Prebuilt binaries for Linux, macOS and Windows (x64 and ARM64) are on the [Releases](https://github.com/joshuavanderpoll/I2P-V3-Generator/releases) page.
+Prebuilt binaries for Linux, macOS and Windows (x64 and ARM64) are on the [Releases](https://github.com/joshuavanderpoll/I2P-B32-Generator/releases) page.
 
 Every release includes a `SHA256SUMS` file and a signed build provenance attestation. To check a download:
 ```bash
 sha256sum --check --ignore-missing SHA256SUMS
-gh attestation verify i2p-vanity-generator-*.tar.gz --repo joshuavanderpoll/I2P-V3-Generator
+gh attestation verify i2p-vanity-generator-*.tar.gz --repo joshuavanderpoll/I2P-B32-Generator
 ```
 
 On macOS, remove the quarantine flag after downloading:
@@ -25,8 +25,8 @@ xattr -d com.apple.quarantine i2p-vanity-generator
 Requires [Rust](https://rustup.rs).
 
 ```bash
-git clone https://github.com/joshuavanderpoll/I2P-V3-Generator.git
-cd I2P-V3-Generator
+git clone https://github.com/joshuavanderpoll/I2P-B32-Generator.git
+cd I2P-B32-Generator
 cargo build --release
 ```
 
