@@ -1,5 +1,6 @@
 # I2P Vanity Address Generator
 
+[![Crates.io](https://img.shields.io/crates/v/i2p-vanity-generator)](https://crates.io/crates/i2p-vanity-generator)
 [![Release](https://img.shields.io/github/v/release/joshuavanderpoll/I2P-B32-Generator)](https://github.com/joshuavanderpoll/I2P-B32-Generator/releases)
 [![CI](https://github.com/joshuavanderpoll/I2P-B32-Generator/actions/workflows/ci.yml/badge.svg)](https://github.com/joshuavanderpoll/I2P-B32-Generator/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/joshuavanderpoll/I2P-B32-Generator)](LICENSE)
@@ -28,6 +29,7 @@ xattr -d com.apple.quarantine i2p-vanity-generator
 ```
 
 ## Install with Cargo
+The tool is on [crates.io](https://crates.io/crates/i2p-vanity-generator). Requires Rust 1.88 or newer.
 ```bash
 cargo install i2p-vanity-generator
 ```
@@ -44,8 +46,10 @@ cargo build --release
 ## Usage
 Generate addresses that start with "github" or "example":
 ```bash
-./target/release/i2p-vanity-generator github example
+i2p-vanity-generator github example
 ```
+
+When built from source, run `./target/release/i2p-vanity-generator` instead.
 
 Options:
 - `-o, --output-dir <DIR>`: where found keys are saved (default `i2p_keys`)
